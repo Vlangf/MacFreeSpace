@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MacFreeSpace</title>
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<style>
+:root {
+    --bg: #1a1a2e;
+    --bg-secondary: #16213e;
+    --bg-card: #1e2a47;
+    --text: #e8e8e8;
+    --text-secondary: #8892a4;
+    --accent: #4fc3f7;
+    --border: #2a3a5c;
+    --green: #66bb6a;
+    --yellow: #ffa726;
+    --red: #ef5350;
+}
+@media (prefers-color-scheme: light) {
+    :root {
+        --bg: #f5f5f7;
+        --bg-secondary: #ffffff;
+        --bg-card: #ffffff;
+        --text: #1d1d1f;
+        --text-secondary: #6e6e73;
+        --accent: #0071e3;
+        --border: #d2d2d7;
+        --green: #34c759;
+        --yellow: #ff9f0a;
+        --red: #ff3b30;
+    }
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+}
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+/* Header */
+header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 0; margin-bottom: 16px;
+}
+header h1 {
+    font-size: 24px; font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), #81d4fa);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.refresh-btn {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); padding: 8px 16px; cursor: pointer; font-size: 13px;
+    transition: all 0.2s;
+}
+.refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Disk bar */
+.disk-bar-container {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; margin-bottom: 16px;
+}
+.disk-info { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+.disk-info span { color: var(--text-secondary); }
+.disk-info strong { color: var(--text); }
+.disk-bar {
+    height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden;
+}
+.disk-bar-fill {
+    height: 100%; border-radius: 4px; transition: width 0.5s ease;
+}
+
+/* Breadcrumb */
+.breadcrumb {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
+    padding: 12px 0; font-size: 13px;
+}
+.breadcrumb a {
+    color: var(--accent); text-decoration: none; cursor: pointer;
+}
+.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb .sep { color: var(--text-secondary); margin: 0 2px; }
+.breadcrumb .current { color: var(--text); font-weight: 600; }
+
+/* Scan progress */
+.scan-progress {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 16px; margin-bottom: 16px;
+    display: none;
+}
+.scan-progress.active { display: block; }
+.scan-progress-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px; font-size: 13px;
+}
+.scan-progress-label { color: var(--text-secondary); }
+.scan-progress-count { color: var(--text); font-variant-numeric: tabular-nums; }
+.scan-progress-bar {
+    height: 4px; background: var(--bg); border-radius: 2px; overflow: hidden;
+}
+.scan-progress-fill {
+    height: 100%; background: var(--accent); border-radius: 2px;
+    transition: width 0.2s ease;
+}
+.scan-progress-current {
+    margin-top: 6px; font-size: 11px; color: var(--text-secondary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Treemap */
+.treemap-container {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; margin-bottom: 16px; position: relative;
+}
+.treemap-cell {
+    position: absolute; overflow: hidden; cursor: pointer;
+    border: 1px solid rgba(0,0,0,0.15); transition: opacity 0.15s;
+}
+.treemap-cell:hover { opacity: 0.85; }
+.treemap-cell .label {
+    padding: 6px 8px; font-size: 12px; font-weight: 500;
+    line-height: 1.3; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    pointer-events: none; word-break: break-all;
+}
+.treemap-cell .label .size {
+    display: block; font-size: 11px; font-weight: 400; opacity: 0.8;
+    margin-top: 2px;
+}
+.treemap-cell.computing {
+    opacity: 0.4;
+}
+.treemap-cell.computing .label .size {
+    display: none;
+}
+
+/* Files table */
+.files-section {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden;
+}
+.files-section h2 {
+    font-size: 16px; font-weight: 600; padding: 16px; border-bottom: 1px solid var(--border);
+}
+.files-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.files-table th {
+    text-align: left; padding: 10px 16px; color: var(--text-secondary);
+    font-weight: 500; border-bottom: 1px solid var(--border);
+}
+.files-table td { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.files-table tr:last-child td { border-bottom: none; }
+.files-table tr:hover { background: rgba(79,195,247,0.05); }
+.files-table .file-path {
+    color: var(--text-secondary); font-size: 11px; display: block; margin-top: 2px;
+    max-width: 500px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.files-table .size-cell { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.files-table .rank { color: var(--text-secondary); width: 30px; text-align: center; }
+.file-link {
+    color: var(--accent); cursor: pointer; text-decoration: none;
+}
+.file-link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>MacFreeSpace</h1>
+        <button class="refresh-btn" onclick="refresh()">Refresh</button>
+    </header>
+
+    <div class="disk-bar-container">
+        <div class="disk-info">
+            <span>Total: <strong id="disk-total">—</strong></span>
+            <span>Used: <strong id="disk-used">—</strong></span>
+            <span>Free: <strong id="disk-free">—</strong></span>
+        </div>
+        <div class="disk-bar">
+            <div class="disk-bar-fill" id="disk-bar-fill"></div>
+        </div>
+    </div>
+
+    <div class="breadcrumb" id="breadcrumb"></div>
+
+    <div class="scan-progress" id="scan-progress">
+        <div class="scan-progress-header">
+            <span class="scan-progress-label">Calculating folder sizes...</span>
+            <span class="scan-progress-count" id="progress-count">0 / 0</span>
+        </div>
+        <div class="scan-progress-bar">
+            <div class="scan-progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="scan-progress-current" id="progress-current"></div>
+    </div>
+
+    <div class="treemap-container" id="treemap-container"></div>
+
+    <div class="files-section">
+        <h2>Largest Files</h2>
+        <table class="files-table">
+            <thead><tr>
+                <th class="rank">#</th>
+                <th>Name</th>
+                <th class="size-cell">Size</th>
+            </tr></thead>
+            <tbody id="files-tbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+const TREEMAP_HEIGHT = 500;
+let currentPath = new URLSearchParams(location.search).get('path') || '';
+let currentEventSource = null;
+let currentData = null;
+
+const COLORS = [
+    '#4fc3f7', '#81c784', '#ffb74d', '#e57373', '#ba68c8',
+    '#4db6ac', '#fff176', '#f06292', '#7986cb', '#a1887f',
+    '#90a4ae', '#aed581', '#64b5f6', '#dce775', '#ff8a65',
+];
+
+function formatSize(bytes) {
+    if (bytes === 0) return '0 B';
+    if (bytes == null) return '...';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0, size = bytes;
+    while (size >= 1024 && i < units.length - 1) { size /= 1024; i++; }
+    return `${size.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+async function fetchJSON(url) {
+    const res = await fetch(url);
+    return res.json();
+}
+
+async function loadDiskInfo() {
+    const data = await fetchJSON('/api/disk');
+    document.getElementById('disk-total').textContent = formatSize(data.total);
+    document.getElementById('disk-used').textContent = formatSize(data.used);
+    document.getElementById('disk-free').textContent = formatSize(data.free);
+    const pct = (data.used / data.total) * 100;
+    const fill = document.getElementById('disk-bar-fill');
+    fill.style.width = pct + '%';
+    if (pct > 90) fill.style.background = 'linear-gradient(90deg, var(--green), var(--yellow), var(--red))';
+    else if (pct > 70) fill.style.background = 'linear-gradient(90deg, var(--green), var(--yellow))';
+    else fill.style.background = 'var(--green)';
+}
+
+function renderBreadcrumb(path) {
+    const el = document.getElementById('breadcrumb');
+    const parts = path.split('/').filter(Boolean);
+    let html = '<a onclick="navigate(\'/\')">/ (root)</a>';
+    let accumulated = '';
+    for (let i = 0; i < parts.length; i++) {
+        accumulated += '/' + parts[i];
+        html += '<span class="sep">›</span>';
+        if (i === parts.length - 1) {
+            html += `<span class="current">${parts[i]}</span>`;
+        } else {
+            html += `<a onclick="navigate('${accumulated}')">${parts[i]}</a>`;
+        }
+    }
+    el.innerHTML = html;
+}
+
+function renderTreemap(data) {
+    const container = document.getElementById('treemap-container');
+    const width = container.clientWidth;
+    const height = TREEMAP_HEIGHT;
+    container.style.height = height + 'px';
+
+    container.querySelectorAll('.treemap-cell').forEach(el => el.remove());
+
+    const children = data.children.filter(c => (c.size || 0) > 0 || c.size === null);
+    if (children.length === 0) {
+        container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary)">Empty directory</div>';
+        return;
+    }
+
+    // For treemap layout: dirs without a size yet get a small placeholder
+    const maxFileSize = Math.max(...children.filter(c => c.size != null && c.size > 0).map(c => c.size), 1);
+    const placeholder = maxFileSize * 0.05;
+
+    const root = d3.hierarchy({
+        name: 'root',
+        children: children.map(c => ({
+            ...c,
+            value: c.size != null ? c.size : placeholder,
+            computing: c.size === null,
+        }))
+    })
+        .sum(d => d.value || 0)
+        .sort((a, b) => b.value - a.value);
+
+    d3.treemap()
+        .size([width, height])
+        .padding(2)
+        .round(true)
+        .tile(d3.treemapSquarify.ratio(1.2))
+        (root);
+
+    root.leaves().forEach((leaf, i) => {
+        const d = leaf.data;
+        const w = leaf.x1 - leaf.x0;
+        const h = leaf.y1 - leaf.y0;
+        if (w < 2 || h < 2) return;
+
+        const cell = document.createElement('div');
+        cell.className = 'treemap-cell' + (d.computing ? ' computing' : '');
+        cell.style.left = leaf.x0 + 'px';
+        cell.style.top = leaf.y0 + 'px';
+        cell.style.width = w + 'px';
+        cell.style.height = h + 'px';
+        cell.style.borderRadius = '4px';
+
+        const color = COLORS[i % COLORS.length];
+        cell.style.background = d.is_dir
+            ? `linear-gradient(135deg, ${color}, ${color}dd)`
+            : `${color}99`;
+
+        if (w > 40 && h > 30) {
+            const label = document.createElement('div');
+            label.className = 'label';
+            let nameText = d.name;
+            if (w < 100 && nameText.length > 12) nameText = nameText.slice(0, 10) + '…';
+            label.innerHTML = `${nameText}<span class="size">${formatSize(d.size)}</span>`;
+            cell.appendChild(label);
+        }
+
+        if (d.is_dir) {
+            cell.onclick = () => navigate(d.path);
+            cell.title = d.computing
+                ? `${d.name} (scanning...)`
+                : `${d.name} — ${formatSize(d.size)} (click to open)`;
+        } else {
+            cell.title = `${d.name} — ${formatSize(d.size)}`;
+            cell.style.cursor = 'default';
+        }
+
+        container.appendChild(cell);
+    });
+}
+
+function updateProgress(done, total, currentName) {
+    const el = document.getElementById('scan-progress');
+    const countEl = document.getElementById('progress-count');
+    const fillEl = document.getElementById('progress-fill');
+    const currentEl = document.getElementById('progress-current');
+
+    if (total === 0) {
+        el.classList.remove('active');
+        return;
+    }
+
+    el.classList.add('active');
+    countEl.textContent = `${done} / ${total}`;
+    fillEl.style.width = (done / total * 100) + '%';
+    currentEl.textContent = currentName || '';
+
+    if (done >= total) {
+        setTimeout(() => el.classList.remove('active'), 800);
+    }
+}
+
+async function navigate(path) {
+    // Abort previous SSE stream if running
+    if (currentEventSource) {
+        currentEventSource.close();
+        currentEventSource = null;
+    }
+
+    currentPath = path;
+    renderBreadcrumb(path);
+
+    // 1. Fast shallow scan
+    const data = await fetchJSON(`/api/scan?path=${encodeURIComponent(path)}`);
+    currentData = data;
+
+    // Render immediately with what we have
+    renderTreemap(data);
+
+    const dirCount = data.dir_count || 0;
+    if (dirCount === 0) {
+        updateProgress(0, 0, '');
+    } else {
+        // 2. Start SSE for directory sizes
+        let done = 0;
+        updateProgress(0, dirCount, '');
+
+        const es = new EventSource(`/api/scan-progress?path=${encodeURIComponent(path)}`);
+        currentEventSource = es;
+
+        es.onmessage = (event) => {
+            const item = JSON.parse(event.data);
+            done++;
+
+            // Update the child in data
+            const child = data.children.find(c => c.path === item.path);
+            if (child) {
+                child.size = item.size;
+                child.children_count = item.children_count;
+            }
+
+            updateProgress(done, dirCount, item.name);
+
+            // Re-render treemap periodically to avoid excessive redraws
+            if (done === dirCount || done % Math.max(1, Math.floor(dirCount / 20)) === 0) {
+                data.children.sort((a, b) => (b.size || 0) - (a.size || 0));
+                renderTreemap(data);
+            }
+        };
+
+        es.addEventListener('done', () => {
+            es.close();
+            currentEventSource = null;
+            data.children.sort((a, b) => (b.size || 0) - (a.size || 0));
+            renderTreemap(data);
+            updateProgress(dirCount, dirCount, '');
+        });
+
+        es.onerror = () => {
+            es.close();
+            currentEventSource = null;
+            updateProgress(done, dirCount, 'error');
+        };
+    }
+
+    // Load biggest files in background
+    loadBiggestFiles(path);
+}
+
+async function loadBiggestFiles(path) {
+    const tbody = document.getElementById('files-tbody');
+    tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;padding:20px;color:var(--text-secondary)">Finding largest files...</td></tr>';
+    const files = await fetchJSON(`/api/biggest?path=${encodeURIComponent(path)}&limit=30`);
+    if (!files.length) {
+        tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;padding:20px;color:var(--text-secondary)">No files found</td></tr>';
+        return;
+    }
+    tbody.innerHTML = files.map((f, i) => {
+        const dir = f.path.substring(0, f.path.length - f.name.length - 1);
+        return `<tr>
+            <td class="rank">${i + 1}</td>
+            <td>
+                <span class="file-link" onclick="navigate('${dir}')">${f.name}</span>
+                <span class="file-path" title="${f.path}">${f.path}</span>
+            </td>
+            <td class="size-cell">${formatSize(f.size)}</td>
+        </tr>`;
+    }).join('');
+}
+
+function refresh() {
+    navigate(currentPath);
+}
+
+// Init
+loadDiskInfo();
+navigate(currentPath);
+
+// Resize handler
+let resizeTimer;
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+        if (currentData) renderTreemap(currentData);
+    }, 200);
+});
+</script>
+</body>
+</html>
